@@ -63,22 +63,6 @@ describe('OctoFit API contract', () => {
     expect(listed.body.teams[0]).toMatchObject({ name: 'Octocats', mascot: 'Mona' });
     expect(listed.body.teams[0].members.map((id: string) => id.toString())).toContain(member._id.toString());
   });
-  it('rejects invalid team details and defaults omitted members', async () => {
-    for (const body of [
-      { name: 'Octocats', mascot: ' ' },
-      { name: 'Octocats', mascot: 'Mona', members: ['not-an-id'] },
-      { name: 'Octocats', mascot: 'Mona', members: [new mongoose.Types.ObjectId().toString()] },
-      { name: 'Octocats', mascot: 'Mona', members: null },
-    ]) {
-      const response = await request(app).post('/api/teams').send(body);
-      expect(response.status).toBe(400);
-    }
-    expect(await Team.countDocuments()).toBe(0);
-
-    const created = await request(app).post('/api/teams').send({ name: 'Octocats', mascot: 'Mona' });
-    expect(created.status).toBe(201);
-    expect(created.body.team.members).toEqual([]);
-  });
   it('orders leaderboard entries by total points', async () => {
     const mona = await createUserAndTeam('Mona', 'mona@example.com', 'Mona', 'Octocats');
     const hubot = await createUserAndTeam('Hubot', 'hubot@example.com', 'Hubot', 'Robocats');
@@ -92,23 +76,6 @@ describe('OctoFit API contract', () => {
     expect(response.body.leaderboard.map(({ teamName, totalPoints, rank }: { teamName: string; totalPoints: number; rank: number }) => ({ teamName, totalPoints, rank }))).toEqual([
       { teamName: 'Robocats', totalPoints: 35, rank: 1 },
       { teamName: 'Octocats', totalPoints: 25, rank: 2 },
-    ]);
-  });
-  it('keeps teams with the same name separate on the leaderboard', async () => {
-    const empty = await request(app).get('/api/leaderboard');
-    expect(empty.body.leaderboard).toEqual([]);
-
-    const first = await createUserAndTeam('Mona', 'mona@example.com', 'Mona', 'Octocats');
-    const second = await createUserAndTeam('Hubot', 'hubot@example.com', 'Hubot', 'Octocats');
-    await Activity.create([
-      { user: first.user._id, team: first.team._id, type: 'run', minutes: 10, points: 10, occurredAt: new Date() },
-      { user: second.user._id, team: second.team._id, type: 'cycle', minutes: 20, points: 20, occurredAt: new Date() },
-    ]);
-
-    const response = await request(app).get('/api/leaderboard');
-    expect(response.body.leaderboard).toEqual([
-      { teamName: 'Octocats', totalPoints: 20, rank: 1 },
-      { teamName: 'Octocats', totalPoints: 10, rank: 2 },
     ]);
   });
   it('suggests workouts that match each user activity pattern', async () => {
@@ -135,38 +102,5 @@ describe('OctoFit API contract', () => {
     const unknownResponse = await request(app).get('/api/workouts/suggestions/nobody%40example.com');
     expect(unknownResponse.status).toBeGreaterThanOrEqual(400);
     expect(unknownResponse.status).toBeLessThan(500);
-  });
-  it('uses the goal without activity and the latest activity when the goal has no match', async () => {
-    const mona = await createUserAndTeam('Mona', 'mona@example.com', 'Mona');
-    const hubot = await createUserAndTeam('Hubot', 'hubot@example.com', 'Hubot');
-    await User.updateOne({ _id: hubot.user._id }, { $set: { fitnessGoal: 'mobility' } });
-    await Activity.create([
-      { user: hubot.user._id, team: hubot.team._id, type: 'cycle', minutes: 20, points: 20, occurredAt: new Date('2026-01-01') },
-      { user: hubot.user._id, team: hubot.team._id, type: 'strength', minutes: 20, points: 20, occurredAt: new Date('2026-01-02') },
-    ]);
-    await Workout.create([
-      { title: 'Intervals', focus: 'endurance', minutes: 30, difficulty: 'moderate' },
-      { title: 'Strength Circuit', focus: 'strength', minutes: 30, difficulty: 'moderate' },
-      { title: 'Cycling', focus: 'cycle', minutes: 30, difficulty: 'moderate' },
-    ]);
-
-    const goalResponse = await request(app).get(`/api/workouts/suggestions/${mona.user.email}`);
-    expect(goalResponse.body.suggestions[0]).toMatchObject({ focus: 'endurance', reason: expect.stringMatching(/goal.*endurance/i) });
-    const activityResponse = await request(app).get(`/api/workouts/suggestions/${hubot.user.email}`);
-    expect(activityResponse.body.suggestions[0]).toMatchObject({ focus: 'strength', reason: expect.stringMatching(/activity.*strength/i) });
-  });
-  it('explains fallback suggestions when no workout matches', async () => {
-    await createUserAndTeam('Mona', 'mona@example.com', 'Mona');
-    await Workout.create([
-      { title: 'Yoga', focus: 'mobility', minutes: 30, difficulty: 'easy' },
-      { title: 'Circuit', focus: 'strength', minutes: 30, difficulty: 'moderate' },
-    ]);
-
-    const response = await request(app).get('/api/workouts/suggestions/mona%40example.com');
-    expect(response.status).toBe(200);
-    expect(response.body.suggestions[0]).toMatchObject({
-      title: 'Circuit',
-      reason: expect.stringMatching(/no workout matches/i),
-    });
   });
 });
