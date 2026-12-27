@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { getJson } from '../api/client.js';
 
 type LoadState<T> =
   | { status: 'loading' }
@@ -12,13 +11,13 @@ type Props<T> = {
   description: string;
   endpoint: string;
   dataKey: string;
-  load?: (path: string) => Promise<Record<string, T[]>>;
+  load: (path: string) => Promise<Record<string, T[]>>;
   emptyMessage: string;
   renderItem: (item: T) => ReactNode;
 };
 
 export function CapabilityCard<T extends { _id?: string }>({
-  title, description, endpoint, dataKey, load = getJson, emptyMessage, renderItem,
+  title, description, endpoint, dataKey, load, emptyMessage, renderItem,
 }: Props<T>) {
   const [state, setState] = useState<LoadState<T>>({ status: 'loading' });
 

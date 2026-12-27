@@ -1,3 +1,4 @@
+import { getJson } from '../api/client.js';
 import { CapabilityCard } from './CapabilityCard.js';
 
 type Workout = {
@@ -9,6 +10,8 @@ type Workout = {
   difficulty?: string;
 };
 
+const loadWorkouts = (path: string) => getJson<{ suggestions: Workout[] }>(path);
+
 export default function Workouts() {
   const email = 'mona@example.com';
   return (
@@ -17,6 +20,7 @@ export default function Workouts() {
       description={`Recommendations for ${email} based on activity patterns.`}
       endpoint={`/api/workouts/suggestions/${encodeURIComponent(email)}`}
       dataKey="suggestions"
+      load={loadWorkouts}
       emptyMessage="No workout suggestions yet."
       renderItem={(workout) => (
         <>
