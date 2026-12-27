@@ -28,22 +28,28 @@ OctoFit Tracker is a three-tier application for a school fitness program. The st
 
 ## Implementation decisions
 
-Record your plan here before editing code.
-
-- Presentation tier decision:
-- Logic tier decision:
-- Data tier decision:
-- Activity tracking approach:
-- Team management approach:
-- Leaderboard approach:
-- Workout suggestions approach:
+- Presentation tier decision: Keep route components in `octofit-tracker/frontend/src/components`, use the shared `getJson` API client for relative `/api` requests, and let `VITE_API_BASE_URL` override the API base only when configured. Each capability page will render an accessible loading status, a meaningful empty state, an accessible error alert, and the returned data.
+- Logic tier decision: Keep Express route plumbing in `src/routes/api.ts` thin and implement validation and capability behavior in `src/services/octofitService.ts`. Deliberate client/not-found cases will throw errors with a `status` of `400` or `404`; the existing app error middleware will serialize them rather than returning a cast-error or other `500`.
+- Data tier decision: Add required Mongoose fields and reference relationships in `src/models`. Teams will default `members` to an empty array; users, teams, activities, and workouts will expose valid ObjectId references and required scalar fields. Seeding remains additive and idempotent: preserve sentinel/application records, upsert only demo fixtures, and update existing demo team membership.
+- Activity tracking approach: `POST /api/activities` will accept `userId`, `teamId`, `type`, and `minutes`; validate that both IDs are well-formed ObjectIds and refer to existing records, validate required/minimum value constraints, set `points` to the submitted minutes, and set `occurredAt` when the activity is created. `GET /api/activities` will return the stored records.
+- Team management approach: `POST /api/teams` will require a non-empty `name`, preserve the submitted `mascot`, and default/normalize `members` to an array of valid user ObjectIds. Missing names and invalid references will return deliberate `4xx` responses. `GET /api/teams` will return the teams with member IDs.
+- Leaderboard approach: Aggregate `Activity.points` by team, join each total to its team name, sort descending, and assign a 1-based rank in the returned order. Teams with no activities may remain absent or may appear with a zero total if the seed/test contract requires them; the current contract requires the tested scored teams.
+- Workout suggestions approach: Resolve the URL-decoded user email to a seeded user and return `404` when it does not exist. Prefer the user's recent activity type or `fitnessGoal` as the focus, find workouts for that focus, and return a reason that explains the activity/goal match. Preserve a deterministic fallback only when no matching workout exists.
 
 ## Test plan
 
-Record the commands you run and what each failure means.
+Run the smallest tier contract before implementation and after completing that tier. Do not proceed past a failing tier until its contract is green.
 
 - Data-tier command: `npm run test:data --prefix octofit-tracker/backend`
+  - Initial result: 4 model/seed-contract failures and 1 passing seed test. Failures mean `User`, `Team`, `Activity`, or `Workout` fields lack required validation/default behavior.
+  - Success means all Mongoose contracts and additive, idempotent seeding pass.
 - API command: `npm run test:api --prefix octofit-tracker/backend`
+  - Initial result: 4 failures. Invalid activity/team input, leaderboard aggregation, and workout selection were incomplete; invalid activity/team requests returned `501` instead of deliberate `4xx` responses.
+  - Success means activity and team validation, leaderboard ranking, and email-based workout suggestions satisfy the API contract.
 - Frontend command: `npm test --prefix octofit-tracker/frontend`
+  - Initial result: all 15 presentation contract tests failed because capability pages still render only the implementation-pending placeholder.
+  - Success means the four routes load API data and render loading, empty, error, and returned-content states accessibly.
 - Backend build command: `npm run build --prefix octofit-tracker/backend`
+  - Run after the API contract passes. It should complete with no TypeScript or build errors.
 - Frontend build command: `npm run build --prefix octofit-tracker/frontend`
+  - Run after the presentation contract passes. It should complete with no TypeScript or Vite build errors.
