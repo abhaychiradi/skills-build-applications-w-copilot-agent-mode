@@ -12,19 +12,20 @@ type Props<T> = {
   description: string;
   endpoint: string;
   dataKey: string;
+  load?: (path: string) => Promise<Record<string, T[]>>;
   emptyMessage: string;
   renderItem: (item: T) => ReactNode;
 };
 
 export function CapabilityCard<T extends { _id?: string }>({
-  title, description, endpoint, dataKey, emptyMessage, renderItem,
+  title, description, endpoint, dataKey, load = getJson, emptyMessage, renderItem,
 }: Props<T>) {
   const [state, setState] = useState<LoadState<T>>({ status: 'loading' });
 
   useEffect(() => {
     let active = true;
     setState({ status: 'loading' });
-    getJson<Record<string, T[]>>(endpoint)
+    load(endpoint)
       .then((response) => {
         const items = response?.[dataKey];
         if (!Array.isArray(items)) throw new Error('Invalid API response');
@@ -37,7 +38,7 @@ export function CapabilityCard<T extends { _id?: string }>({
         });
       });
     return () => { active = false; };
-  }, [endpoint, dataKey]);
+  }, [endpoint, dataKey, load]);
 
   return (
     <section className="card h-100">
